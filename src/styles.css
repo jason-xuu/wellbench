@@ -1,22 +1,29 @@
 :root {
-  --bg: #f2f5f3;
+  /* Positive-polarity alabaster ground (Piepenbrock et al. 2013/2014) + Okabe-Ito (2008) CVD-safe semantics */
+  --bg: #f4f6f8;
   --panel: #ffffff;
-  --panel-alt: #f8faf9;
-  --border: #d1dad5;
-  --border-strong: #b4c2bb;
-  --ink: #121a17;
-  --ink-muted: #4f5e58;
-  --ink-subtle: #6f7f78;
-  --accent: #0b6b6b;
-  --accent-hover: #085555;
-  --accent-soft: #e6f3f2;
-  --pass: #197449;
-  --pass-bg: #e8f5ee;
-  --warn: #a65d07;
-  --warn-bg: #fdf2e3;
-  --fail: #b82c1e;
-  --fail-bg: #fcebeb;
-  --excluded: #7a8782;
+  --panel-alt: #f8fafc;
+  --border: #d4dce3;
+  --border-strong: #b4c1cc;
+  --ink: #111820;
+  --ink-muted: #4b5968;
+  --ink-subtle: #687786;
+  --accent: #0072b2;
+  --accent-hover: #005a8d;
+  --accent-soft: #e8f3fa;
+  --pass: #007d5b;
+  --pass-solid: #009e73;
+  --pass-bg: #e6f6f0;
+  --warn: #945d00;
+  --warn-solid: #e69f00;
+  --warn-bg: #fef6e4;
+  --fail: #b54800;
+  --fail-solid: #d55e00;
+  --fail-bg: #fdf0e8;
+  --qc-purple: #8e4470;
+  --qc-purple-border: #cc79a7;
+  --qc-purple-bg: #f9eff5;
+  --excluded: #768492;
   --font-sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --radius: 4px;
@@ -64,22 +71,22 @@ select:focus-visible,
   position: sticky;
   top: 0;
   z-index: 30;
-  background: #101917;
-  color: #edf3f0;
-  border-bottom: 1px solid #24332f;
+  background: #101822;
+  color: #edf2f7;
+  border-bottom: 1px solid #243242;
   padding: 0 20px;
   min-height: 52px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 14px;
   flex-wrap: wrap;
 }
 
 .topbar-left {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
 }
 
 .brand {
@@ -104,7 +111,7 @@ select:focus-visible,
 
 .brand-mark span {
   border-radius: 999px;
-  background: #d9f3f1;
+  background: #cde7f7;
 }
 
 .brand-mark span:nth-child(5) {
@@ -117,9 +124,9 @@ select:focus-visible,
   gap: 6px;
   padding: 3px 9px;
   border-radius: 3px;
-  background: #182925;
-  border: 1px solid #2c4a43;
-  color: #a4dfd2;
+  background: #172433;
+  border: 1px solid #294158;
+  color: #9ed7c5;
   font-family: var(--font-mono);
   font-size: 11px;
   letter-spacing: 0.01em;
@@ -129,7 +136,7 @@ select:focus-visible,
   width: 6px;
   height: 6px;
   border-radius: 999px;
-  background: #36c98e;
+  background: #009e73;
 }
 
 .topbar-controls {
@@ -141,9 +148,9 @@ select:focus-visible,
 }
 
 .topbar-select {
-  background: #1a2724;
-  color: #edf3f0;
-  border: 1px solid #30443f;
+  background: #182330;
+  color: #edf2f7;
+  border: 1px solid #2d3f52;
   border-radius: var(--radius);
   padding: 5px 10px;
   font-size: 12.5px;
@@ -184,25 +191,31 @@ select:focus-visible,
 }
 
 .btn-dark {
-  background: #1c2c28;
-  border-color: #364e48;
-  color: #edf3f0;
+  background: #1a2634;
+  border-color: #32465c;
+  color: #edf2f7;
 }
 
 .btn-dark:hover {
-  background: #243833;
-  border-color: #4b6b63;
+  background: #233346;
+  border-color: #4a6684;
+}
+
+.btn-dark:disabled,
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .btn-pro {
-  background: #e9f5f3;
-  border-color: #0b6b6b;
-  color: #094f4f;
+  background: #e8f3fa;
+  border-color: #0072b2;
+  color: #004e7a;
   font-weight: 600;
 }
 
 .btn-pro:hover {
-  background: #d5ece9;
+  background: #d6eaf7;
 }
 
 .btn-sm {
@@ -381,11 +394,215 @@ select:focus-visible,
 
 /* 96-Well Microplate Instrument Grid */
 .plate-chassis {
-  background: #eef2f0;
+  background: #edf1f5;
   border: 1px solid var(--border-strong);
   border-radius: 5px;
   padding: 8px 10px 10px 8px;
   user-select: none;
+}
+
+.well-pip {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  border: 1.5px solid #ffffff;
+  pointer-events: none;
+}
+
+.well-pip.warn {
+  background: var(--warn-solid);
+}
+
+.well-pip.fail {
+  background: var(--fail-solid);
+}
+
+/* Glass-Box Review Queue Strip (Zeigarnik + Lee & See calibrated trust) */
+.review-strip {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-left: 3.5px solid var(--accent);
+  border-radius: var(--radius);
+  padding: 9px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.review-strip.ready {
+  border-left-color: var(--pass-solid);
+  background: #f5fbf8;
+}
+
+.review-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.review-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.review-items {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.review-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 7px 10px;
+  border-radius: 3px;
+  background: var(--panel-alt);
+  border: 1px solid var(--border);
+}
+
+.review-row.warn {
+  background: var(--warn-bg);
+  border-color: #ebd09d;
+}
+
+.review-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 12px;
+}
+
+.review-row-text strong {
+  color: var(--ink);
+}
+
+.review-row-text span {
+  color: var(--ink-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+/* Unified Export Dropdown (Hick-Hyman topbar declutter) */
+.dropdown {
+  position: relative;
+}
+
+.dropdown-menu {
+  position: absolute;
+  top: calc(100% + 5px);
+  right: 0;
+  min-width: 225px;
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: 0 8px 22px rgba(16, 24, 34, 0.16);
+  padding: 5px;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dropdown-item {
+  width: 100%;
+  border: none;
+  background: transparent;
+  text-align: left;
+  padding: 7px 9px;
+  border-radius: 3px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.dropdown-item:hover {
+  background: var(--accent-soft);
+}
+
+.dropdown-item strong {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.dropdown-item small {
+  font-size: 11px;
+  color: var(--ink-subtle);
+}
+
+.dropdown-divider {
+  height: 1px;
+  background: var(--border);
+  margin: 4px 2px;
+}
+
+/* Cleveland-McGill aligned LLOQ..ULOQ position micro-bar */
+.range-bar-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.range-track {
+  position: relative;
+  width: 58px;
+  height: 7px;
+  border-radius: 2px;
+  background: #e5ebf0;
+  border: 1px solid #cbd5df;
+  overflow: visible;
+}
+
+.range-safe-zone {
+  position: absolute;
+  left: 16%;
+  right: 16%;
+  top: 0;
+  bottom: 0;
+  background: #cfe9e1;
+}
+
+.range-dot {
+  position: absolute;
+  top: -2.5px;
+  width: 6px;
+  height: 10px;
+  border-radius: 1.5px;
+  transform: translateX(-50%);
+}
+
+/* Toast confirmation (Peak-End closure) */
+.toast {
+  position: fixed;
+  bottom: 18px;
+  right: 20px;
+  z-index: 70;
+  background: #101822;
+  color: #edf2f7;
+  border: 1px solid #2b4259;
+  border-left: 3.5px solid var(--pass-solid);
+  border-radius: var(--radius);
+  padding: 9px 14px;
+  font-size: 12.5px;
+  font-weight: 500;
+  box-shadow: 0 8px 20px rgba(16, 24, 34, 0.24);
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 .plate-grid {

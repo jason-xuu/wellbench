@@ -12,9 +12,39 @@ interface ResultsTableProps {
 }
 
 function statusBadge(status: "PASS" | "WARN" | "FAIL") {
-  if (status === "PASS") return <span className="badge badge-pass">PASS</span>;
-  if (status === "WARN") return <span className="badge badge-warn">WARN</span>;
-  return <span className="badge badge-fail">FAIL</span>;
+  if (status === "PASS") return <span className="badge badge-pass">✓ PASS</span>;
+  if (status === "WARN") return <span className="badge badge-warn">▲ WARN</span>;
+  return <span className="badge badge-fail">✕ FAIL</span>;
+}
+
+function rangeMicroBar(
+  conc: number | null,
+  lloq: number | null,
+  uloq: number | null,
+  status: SampleResultRow["rangeStatus"],
+) {
+  let pct = 50;
+  let dotColor = "#009e73";
+  if (status === "BELOW_LLOQ") {
+    pct = 8;
+    dotColor = "#e69f00";
+  } else if (status === "ABOVE_ULOQ" || status === "OUT_OF_RANGE") {
+    pct = 92;
+    dotColor = "#d55e00";
+  } else if (conc !== null && lloq !== null && uloq !== null && lloq > 0 && uloq > lloq && conc > 0) {
+    const frac = (Math.log10(conc) - Math.log10(lloq)) / (Math.log10(uloq) - Math.log10(lloq));
+    pct = 16 + Math.max(0, Math.min(1, frac)) * 68;
+    dotColor = "#0072b2";
+  }
+  return (
+    <span
+      className="range-track"
+      title={`Position relative to dynamic range (LLOQ ${fmtNum(lloq, 2)} .. ULOQ ${fmtNum(uloq, 2)})`}
+    >
+      <span className="range-safe-zone" />
+      <span className="range-dot" style={{ left: `${pct.toFixed(0)}%`, background: dotColor }} />
+    </span>
+  );
 }
 
 function rangeBadge(status: SampleResultRow["rangeStatus"]) {
@@ -22,11 +52,11 @@ function rangeBadge(status: SampleResultRow["rangeStatus"]) {
     case "OK":
       return <span className="badge badge-pass">In Range</span>;
     case "BELOW_LLOQ":
-      return <span className="badge badge-warn">&lt; LLOQ</span>;
+      return <span className="badge badge-warn">▲ &lt; LLOQ</span>;
     case "ABOVE_ULOQ":
-      return <span className="badge badge-fail">&gt; ULOQ</span>;
+      return <span className="badge badge-fail">✕ &gt; ULOQ</span>;
     default:
-      return <span className="badge badge-fail">Out of Fit</span>;
+      return <span className="badge badge-fail">✕ Out of Fit</span>;
   }
 }
 
@@ -194,7 +224,17 @@ export const ResultsTable: React.FC<ResultsTableProps> = ({
                     <td className="num mono" style={{ fontWeight: 600 }}>
                       {fmtNum(row.finalConc, 3)}
                     </td>
-                    <td>{rangeBadge(row.rangeStatus)}</td>
+                    <td>
+                      <div className="range-bar-wrap">
+                        {rangeMicroBar(
+                          row.interpolatedConc,
+                          analysis.limits.lloq,
+                          analysis.limits.uloq,
+                          row.rangeStatus,
+                        )}
+                        {rangeBadge(row.rangeStatus)}
+                      </div>
+                    </td>
                     <td>{statusBadge(row.qcStatus)}</td>
                     <td className="flag-text">
                       {row.flags.length > 0

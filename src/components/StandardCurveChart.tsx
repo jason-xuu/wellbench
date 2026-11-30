@@ -210,7 +210,7 @@ export const StandardCurveChart: React.FC<StandardCurveChartProps> = ({
                   Math.min(W - pad.right, xScale(limits.uloq)) - Math.max(pad.left, xScale(limits.lloq)),
                 )}
                 height={plotH}
-                fill="#0b6b6b"
+                fill="#0072b2"
                 fillOpacity={0.055}
               />
             )}
@@ -275,8 +275,8 @@ export const StandardCurveChart: React.FC<StandardCurveChartProps> = ({
                   x2={xScale(limits.lodConc)}
                   y1={pad.top}
                   y2={H - pad.bottom}
-                  stroke="#a65d07"
-                  strokeWidth={1.2}
+                  stroke="#e69f00"
+                  strokeWidth={1.3}
                   strokeDasharray="4 3"
                 />
                 <text
@@ -285,7 +285,7 @@ export const StandardCurveChart: React.FC<StandardCurveChartProps> = ({
                   fontSize={9.5}
                   fontWeight={600}
                   fontFamily="IBM Plex Mono, monospace"
-                  fill="#a65d07"
+                  fill="#945d00"
                 >
                   LOD {fmtNum(limits.lodConc, 2)}
                 </text>
@@ -300,7 +300,7 @@ export const StandardCurveChart: React.FC<StandardCurveChartProps> = ({
                   x2={xScale(fit.trueEc50)}
                   y1={pad.top}
                   y2={H - pad.bottom}
-                  stroke="#0b6b6b"
+                  stroke="#0072b2"
                   strokeOpacity={0.45}
                   strokeWidth={1}
                   strokeDasharray="2 3"
@@ -311,7 +311,7 @@ export const StandardCurveChart: React.FC<StandardCurveChartProps> = ({
                   fontSize={9.5}
                   fontWeight={600}
                   fontFamily="IBM Plex Mono, monospace"
-                  fill="#0b6b6b"
+                  fill="#0072b2"
                 >
                   EC50 {fmtNum(fit.trueEc50, 3)}
                 </text>
@@ -320,7 +320,7 @@ export const StandardCurveChart: React.FC<StandardCurveChartProps> = ({
 
             {/* Fitted curve */}
             {curvePath && (
-              <path d={curvePath} fill="none" stroke="#0b6b6b" strokeWidth={2.2} strokeLinejoin="round" />
+              <path d={curvePath} fill="none" stroke="#0072b2" strokeWidth={2.3} strokeLinejoin="round" />
             )}
 
             {/* Hovered sample crosshair projection */}
@@ -331,8 +331,8 @@ export const StandardCurveChart: React.FC<StandardCurveChartProps> = ({
                   x2={xScale(hoveredSample.interpolatedConc)}
                   y1={yScale(hoveredSample.meanSignal)}
                   y2={yScale(hoveredSample.meanSignal)}
-                  stroke="#b82c1e"
-                  strokeWidth={1.2}
+                  stroke="#d55e00"
+                  strokeWidth={1.3}
                   strokeDasharray="3 3"
                 />
                 <line
@@ -340,15 +340,15 @@ export const StandardCurveChart: React.FC<StandardCurveChartProps> = ({
                   x2={xScale(hoveredSample.interpolatedConc)}
                   y1={yScale(hoveredSample.meanSignal)}
                   y2={H - pad.bottom}
-                  stroke="#b82c1e"
-                  strokeWidth={1.2}
+                  stroke="#d55e00"
+                  strokeWidth={1.3}
                   strokeDasharray="3 3"
                 />
                 <circle
                   cx={xScale(hoveredSample.interpolatedConc)}
                   cy={yScale(hoveredSample.meanSignal)}
                   r={5.5}
-                  fill="#b82c1e"
+                  fill="#d55e00"
                   stroke="#ffffff"
                   strokeWidth={1.5}
                 />
@@ -358,7 +358,7 @@ export const StandardCurveChart: React.FC<StandardCurveChartProps> = ({
                   fontSize={10}
                   fontWeight={700}
                   fontFamily="IBM Plex Mono, monospace"
-                  fill="#b82c1e"
+                  fill="#b54800"
                 >
                   {hoveredSample.sampleId}: {fmtNum(hoveredSample.interpolatedConc, 3)}
                 </text>
@@ -380,17 +380,17 @@ export const StandardCurveChart: React.FC<StandardCurveChartProps> = ({
                   <title>{`${pt.wellId} (${pt.levelId}) | Conc=${pt.x} | Signal=${pt.y.toFixed(4)}${pt.excluded ? " [EXCLUDED]" : ""}`}</title>
                   {pt.excluded ? (
                     <>
-                      <circle cx={cx} cy={cy} r={4.5} fill="#ffffff" stroke="#b82c1e" strokeWidth={1.5} />
-                      <line x1={cx - 3} y1={cy - 3} x2={cx + 3} y2={cy + 3} stroke="#b82c1e" strokeWidth={1.4} />
-                      <line x1={cx + 3} y1={cy - 3} x2={cx - 3} y2={cy + 3} stroke="#b82c1e" strokeWidth={1.4} />
+                      <circle cx={cx} cy={cy} r={4.5} fill="#ffffff" stroke="#d55e00" strokeWidth={1.6} />
+                      <line x1={cx - 3} y1={cy - 3} x2={cx + 3} y2={cy + 3} stroke="#d55e00" strokeWidth={1.5} />
+                      <line x1={cx + 3} y1={cy - 3} x2={cx - 3} y2={cy + 3} stroke="#d55e00" strokeWidth={1.5} />
                     </>
                   ) : (
                     <circle
                       cx={cx}
                       cy={cy}
                       r={isHighlighted ? 5.8 : 4}
-                      fill={isHighlighted ? "#101917" : "#0b6b6b"}
-                      fillOpacity={isHighlighted ? 1 : 0.82}
+                      fill={isHighlighted ? "#101822" : "#0072b2"}
+                      fillOpacity={isHighlighted ? 1 : 0.86}
                       stroke="#ffffff"
                       strokeWidth={1.2}
                     />
@@ -439,7 +439,7 @@ export const StandardCurveChart: React.FC<StandardCurveChartProps> = ({
               y={recScale(settings.recoveryMaxPct)}
               width={plotW}
               height={Math.max(0, recScale(settings.recoveryMinPct) - recScale(settings.recoveryMaxPct))}
-              fill="#197449"
+              fill="#009e73"
               fillOpacity={0.08}
             />
             {[60, 80, 100, 120, 140].map((v) => {
@@ -474,7 +474,7 @@ export const StandardCurveChart: React.FC<StandardCurveChartProps> = ({
               if (s.recoveryPct === null) return null;
               const cx = xScale(s.nominalConc);
               const cy = recScale(s.recoveryPct);
-              const color = s.passRecovery ? "#197449" : "#b82c1e";
+              const color = s.passRecovery ? "#007d5b" : "#d55e00";
               return (
                 <g
                   key={s.levelId}

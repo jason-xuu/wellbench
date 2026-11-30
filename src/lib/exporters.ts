@@ -119,6 +119,39 @@ export function buildResultsCsv(dataset: PlateDataset, analysis: PlateAnalysis):
   return lines.join("\n") + "\n";
 }
 
+export function buildResultsTsv(dataset: PlateDataset, analysis: PlateAnalysis): string {
+  const s = dataset.settings;
+  const header = [
+    "SampleID",
+    "Role",
+    "Wells",
+    `Mean_${s.signalUnit}`,
+    "CV_Pct",
+    `Interp_${s.concUnit}`,
+    "Dilution",
+    `Final_${s.concUnit}`,
+    "Range",
+    "QC",
+    "Notes",
+  ].join("\t");
+  const rows = analysis.samples.map((r) =>
+    [
+      r.sampleId,
+      r.role.toUpperCase(),
+      r.activeWellIds.join(","),
+      fmt(r.meanSignal, 5),
+      r.cvPct !== null ? r.cvPct.toFixed(2) : "",
+      fmt(r.interpolatedConc, 4),
+      r.dilution,
+      fmt(r.finalConc, 4),
+      r.rangeStatus,
+      r.qcStatus,
+      r.flags.join("; ") || (r.qcRecoveryPct !== null ? `Recovery ${r.qcRecoveryPct.toFixed(1)}%` : "OK"),
+    ].join("\t"),
+  );
+  return [header, ...rows].join("\n");
+}
+
 export function buildRawPlateCsv(dataset: PlateDataset): string {
   const rows = ["A", "B", "C", "D", "E", "F", "G", "H"];
   const lines = [
@@ -172,16 +205,16 @@ export async function downloadLabQcPdf(dataset: PlateDataset, analysis: PlateAna
   const { fit, limits, standards, samples } = analysis;
   const s = dataset.settings;
 
-  // Header bar
-  doc.setFillColor(16, 25, 23);
+  // Header bar (Okabe-Ito deep navy + scientific blue/green accents)
+  doc.setFillColor(16, 24, 34);
   doc.rect(0, 0, pageW, 54, "F");
-  doc.setTextColor(237, 243, 240);
+  doc.setTextColor(237, 242, 247);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(13);
   doc.text("WellBench | Assay Quality Control Report", margin, 25);
   doc.setFont("helvetica", "normal");
   doc.setFontSize(8.5);
-  doc.setTextColor(164, 223, 210);
+  doc.setTextColor(158, 215, 197);
   doc.text(
     `Local browser calculation (0 bytes uploaded)  |  Source: ${dataset.sourceLabel}  |  SHA-256: ${dataset.sourceHash}`,
     margin,
@@ -310,8 +343,8 @@ export async function downloadLabQcPdf(dataset: PlateDataset, analysis: PlateAna
     doc.setDrawColor(200, 210, 206);
     doc.rect(px0, py0, pw, ph, "S");
 
-    // Curve segments
-    doc.setDrawColor(11, 107, 107);
+    // Curve segments (Okabe-Ito deep blue #0072B2)
+    doc.setDrawColor(0, 114, 178);
     doc.setLineWidth(1.3);
     let prev: [number, number] | null = null;
     for (let i = 0; i <= 70; i++) {
@@ -328,7 +361,7 @@ export async function downloadLabQcPdf(dataset: PlateDataset, analysis: PlateAna
     for (const st of nonZeroStds) {
       const cx = sx(st.nominalConc);
       const cy = Math.max(py0, Math.min(py0 + ph, sy(st.meanSignal)));
-      doc.setFillColor(st.passRecovery ? 11 : 184, st.passRecovery ? 107 : 44, st.passRecovery ? 107 : 30);
+      doc.setFillColor(st.passRecovery ? 0 : 213, st.passRecovery ? 114 : 94, st.passRecovery ? 178 : 0);
       doc.circle(cx, cy, 2.3, "F");
     }
 

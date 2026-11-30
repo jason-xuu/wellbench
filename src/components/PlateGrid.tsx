@@ -1,4 +1,5 @@
 import React, { useMemo, useRef } from "react";
+import { COLORMAPS, colormapGradientCss, sampleColormap, type ColormapId } from "../lib/colormaps";
 import type { PlateViewMode, WellData, WellRole } from "../lib/types";
 
 const ROWS = ["A", "B", "C", "D", "E", "F", "G", "H"];
@@ -7,6 +8,8 @@ const COLS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 interface PlateGridProps {
   wells: WellData[];
   viewMode: PlateViewMode;
+  colormap: ColormapId;
+  onColormapChange: (id: ColormapId) => void;
   selectedIds: Set<string>;
   hoveredWellIds: Set<string>;
   wellFlags: Record<string, "PASS" | "WARN" | "FAIL" | "EXCLUDED" | "NONE">;
@@ -14,41 +17,23 @@ interface PlateGridProps {
   onHoverWell: (well: WellData | null) => void;
 }
 
-function heatmapColor(t: number): { bg: string; fg: string; border: string } {
-  const c = Math.max(0, Math.min(1, t));
-  // Perceptually ordered clinical teal ramp: #f3f7f6 -> #9fd2cf -> #2a8d8a -> #093d3f
-  const stops: [number, number, number][] = [
-    [243, 247, 246],
-    [159, 210, 207],
-    [42, 141, 138],
-    [9, 61, 63],
-  ];
-  const scaled = c * (stops.length - 1);
-  const idx = Math.min(stops.length - 2, Math.floor(scaled));
-  const frac = scaled - idx;
-  const r = Math.round(stops[idx][0] + frac * (stops[idx + 1][0] - stops[idx][0]));
-  const g = Math.round(stops[idx][1] + frac * (stops[idx + 1][1] - stops[idx][1]));
-  const b = Math.round(stops[idx][2] + frac * (stops[idx + 1][2] - stops[idx][2]));
-  const fg = c > 0.55 ? "#ffffff" : "#101a17";
-  const border = c > 0.55 ? "#062c2e" : "#9eb3ab";
-  return { bg: `rgb(${r},${g},${b})`, fg, border };
-}
-
+// Okabe-Ito (2008) CVD-safe categorical role colors
 function roleColors(role: WellRole): { bg: string; fg: string; border: string } {
   switch (role) {
     case "standard":
-      return { bg: "#dff1ef", fg: "#074b4b", border: "#0b6b6b" };
+      return { bg: "#E8F3FA", fg: "#005385", border: "#0072B2" };
     case "blank":
-      return { bg: "#eceff0", fg: "#465350", border: "#8e9c98" };
+      return { bg: "#ECEFF3", fg: "#465362", border: "#8A98A8" };
     case "qc":
-      return { bg: "#e7eef8", fg: "#18467a", border: "#3b71b2" };
+      return { bg: "#F9EFF5", fg: "#75335B", border: "#CC79A7" };
     case "unknown":
-      return { bg: "#ffffff", fg: "#18211e", border: "#98aaa2" };
+      return { bg: "#FFFFFF", fg: "#16202B", border: "#98A7B6" };
     default:
-      return { bg: "#f6f8f7", fg: "#9aa8a3", border: "#d6deda" };
+      return { bg: "#F6F8FA", fg: "#9AA7B5", border: "#D5DDE5" };
   }
 }
 
+// Okabe-Ito (2008) CVD-safe semantic QC colors
 function qcColors(flag: "PASS" | "WARN" | "FAIL" | "EXCLUDED" | "NONE"): {
   bg: string;
   fg: string;
@@ -56,15 +41,15 @@ function qcColors(flag: "PASS" | "WARN" | "FAIL" | "EXCLUDED" | "NONE"): {
 } {
   switch (flag) {
     case "PASS":
-      return { bg: "#e8f5ee", fg: "#145c3a", border: "#2a9160" };
+      return { bg: "#E6F6F0", fg: "#00694C", border: "#009E73" };
     case "WARN":
-      return { bg: "#fdf2e3", fg: "#8f4e04", border: "#d1841d" };
+      return { bg: "#FEF6E4", fg: "#825200", border: "#E69F00" };
     case "FAIL":
-      return { bg: "#fcebeb", fg: "#9a2115", border: "#c73829" };
+      return { bg: "#FDF0E8", fg: "#9A3C00", border: "#D55E00" };
     case "EXCLUDED":
-      return { bg: "#e8ecea", fg: "#5d6a65", border: "#7c8a85" };
+      return { bg: "#E9EEF2", fg: "#5C6A78", border: "#7C8B99" };
     default:
-      return { bg: "#f6f8f7", fg: "#9aa8a3", border: "#d6deda" };
+      return { bg: "#F6F8FA", fg: "#9AA7B5", border: "#D5DDE5" };
   }
 }
 
@@ -78,6 +63,8 @@ function formatSignalShort(v: number | null): string {
 export const PlateGrid: React.FC<PlateGridProps> = ({
   wells,
   viewMode,
+  colormap,
+  onColormapChange,
   selectedIds,
   hoveredWellIds,
   wellFlags,
@@ -144,7 +131,13 @@ export const PlateGrid: React.FC<PlateGridProps> = ({
   };
 
   return (
-    <div onMouseUp={handlePointerUp} onMouseLeave={() => { dragStartRef.current = null; onHoverWell(null); }}>
+    <div
+      onMouseUp={handlePointerUp}
+      onMouseLeave={() => {
+        dragStartRef.current = null;
+        onHoverWell(null);
+      }}
+    >
       <div className="plate-chassis">
         <div className="plate-grid" role="grid" aria-label="96-well microplate map">
           <button
@@ -183,7 +176,7 @@ export const PlateGrid: React.FC<PlateGridProps> = ({
                 const styleObj =
                   viewMode === "heatmap"
                     ? w.signal !== null
-                      ? heatmapColor((w.signal - minSig) / span)
+                      ? sampleColormap(colormap, (w.signal - minSig) / span)
                       : roleColors("empty")
                     : viewMode === "qc"
                       ? qcColors(flag)
@@ -191,6 +184,7 @@ export const PlateGrid: React.FC<PlateGridProps> = ({
 
                 const isSelected = selectedIds.has(w.id);
                 const isLinked = hoveredWellIds.has(w.id);
+                const showAnomalyPip = viewMode === "heatmap" && !w.excluded && (flag === "WARN" || flag === "FAIL");
 
                 const titleParts = [
                   `${w.id} (${w.role})`,
@@ -221,10 +215,24 @@ export const PlateGrid: React.FC<PlateGridProps> = ({
                     <span className="well-val">{formatSignalShort(w.signal)}</span>
                     {viewMode !== "heatmap" && w.role !== "empty" && (
                       <span className="well-tag">
-                        {w.role === "standard" && w.concentration !== null
-                          ? w.concentration
-                          : w.sampleId || w.role[0].toUpperCase()}
+                        {viewMode === "qc"
+                          ? flag === "PASS"
+                            ? "OK"
+                            : flag === "WARN"
+                              ? "!"
+                              : flag === "FAIL"
+                                ? "X"
+                                : "EX"
+                          : w.role === "standard" && w.concentration !== null
+                            ? w.concentration
+                            : w.sampleId || w.role[0].toUpperCase()}
                       </span>
+                    )}
+                    {showAnomalyPip && (
+                      <span
+                        className={`well-pip ${flag === "FAIL" ? "fail" : "warn"}`}
+                        aria-hidden="true"
+                      />
                     )}
                   </button>
                 );
@@ -236,29 +244,84 @@ export const PlateGrid: React.FC<PlateGridProps> = ({
 
       <div className="plate-legend">
         {viewMode === "heatmap" && (
-          <div className="heatmap-ramp">
-            <span>{formatSignalShort(minSig)}</span>
-            <span className="heatmap-bar" />
-            <span>{formatSignalShort(maxSig)}</span>
-            <span style={{ color: "var(--ink-subtle)", fontFamily: "var(--font-sans)" }}>
-              Click or drag wells to edit or exclude outliers
-            </span>
-          </div>
+          <>
+            <div className="heatmap-ramp">
+              <span>{formatSignalShort(minSig)}</span>
+              <span className="heatmap-bar" style={{ background: colormapGradientCss(colormap) }} />
+              <span>{formatSignalShort(maxSig)}</span>
+              <span className="legend-chip" style={{ marginLeft: 6, fontFamily: "var(--font-sans)" }}>
+                <span className="legend-dot" style={{ background: "#E69F00", borderColor: "#FFFFFF" }} />
+                Warn
+              </span>
+              <span className="legend-chip" style={{ fontFamily: "var(--font-sans)" }}>
+                <span className="legend-dot" style={{ background: "#D55E00", borderColor: "#FFFFFF" }} />
+                Fail
+              </span>
+            </div>
+            <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+              <label htmlFor="cmap-select" style={{ fontSize: 11, color: "var(--ink-subtle)" }}>
+                Scale
+              </label>
+              <select
+                id="cmap-select"
+                value={colormap}
+                onChange={(e) => onColormapChange(e.target.value as ColormapId)}
+                title={COLORMAPS[colormap].citation}
+                style={{
+                  border: "1px solid var(--border-strong)",
+                  borderRadius: 3,
+                  padding: "2px 6px",
+                  fontSize: 11.5,
+                  background: "var(--panel)",
+                }}
+              >
+                {(Object.keys(COLORMAPS) as ColormapId[]).map((id) => (
+                  <option key={id} value={id}>
+                    {COLORMAPS[id].label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </>
         )}
         {viewMode === "roles" && (
           <div className="legend-items">
-            <span className="legend-chip"><span className="legend-dot" style={{ background: "#dff1ef", borderColor: "#0b6b6b" }} />Standard</span>
-            <span className="legend-chip"><span className="legend-dot" style={{ background: "#eceff0", borderColor: "#8e9c98" }} />Blank</span>
-            <span className="legend-chip"><span className="legend-dot" style={{ background: "#e7eef8", borderColor: "#3b71b2" }} />QC Control</span>
-            <span className="legend-chip"><span className="legend-dot" style={{ background: "#ffffff", borderColor: "#98aaa2" }} />Unknown</span>
+            <span className="legend-chip">
+              <span className="legend-dot" style={{ background: "#E8F3FA", borderColor: "#0072B2" }} />
+              Standard
+            </span>
+            <span className="legend-chip">
+              <span className="legend-dot" style={{ background: "#ECEFF3", borderColor: "#8A98A8" }} />
+              Blank
+            </span>
+            <span className="legend-chip">
+              <span className="legend-dot" style={{ background: "#F9EFF5", borderColor: "#CC79A7" }} />
+              QC Control
+            </span>
+            <span className="legend-chip">
+              <span className="legend-dot" style={{ background: "#FFFFFF", borderColor: "#98A7B6" }} />
+              Unknown
+            </span>
           </div>
         )}
         {viewMode === "qc" && (
           <div className="legend-items">
-            <span className="legend-chip"><span className="legend-dot" style={{ background: "#e8f5ee", borderColor: "#2a9160" }} />Pass</span>
-            <span className="legend-chip"><span className="legend-dot" style={{ background: "#fdf2e3", borderColor: "#d1841d" }} />Warn (CV / &lt;LLOQ)</span>
-            <span className="legend-chip"><span className="legend-dot" style={{ background: "#fcebeb", borderColor: "#c73829" }} />Fail (Recovery / &gt;ULOQ)</span>
-            <span className="legend-chip"><span className="legend-dot" style={{ background: "#e8ecea", borderColor: "#7c8a85" }} />Excluded</span>
+            <span className="legend-chip">
+              <span className="legend-dot" style={{ background: "#E6F6F0", borderColor: "#009E73" }} />
+              OK Pass
+            </span>
+            <span className="legend-chip">
+              <span className="legend-dot" style={{ background: "#FEF6E4", borderColor: "#E69F00" }} />
+              ! Warn (CV / &lt;LLOQ)
+            </span>
+            <span className="legend-chip">
+              <span className="legend-dot" style={{ background: "#FDF0E8", borderColor: "#D55E00" }} />
+              X Fail (Recovery / &gt;ULOQ)
+            </span>
+            <span className="legend-chip">
+              <span className="legend-dot" style={{ background: "#E9EEF2", borderColor: "#7C8B99" }} />
+              EX Excluded
+            </span>
           </div>
         )}
       </div>

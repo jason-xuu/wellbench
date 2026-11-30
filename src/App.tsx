@@ -5,6 +5,7 @@ import { ResultsTable } from "./components/ResultsTable";
 import { fmtNum, StandardCurveChart } from "./components/StandardCurveChart";
 import { WellInspector } from "./components/WellInspector";
 import { analyzePlate } from "./lib/analysis";
+import type { ColormapId } from "./lib/colormaps";
 import {
   buildRawPlateCsv,
   buildResultsCsv,
@@ -27,6 +28,7 @@ import type {
 export default function App() {
   const [dataset, setDataset] = useState<PlateDataset>(() => cloneDataset(SAMPLE_PLATES[0]));
   const [viewMode, setViewMode] = useState<PlateViewMode>("heatmap");
+  const [colormap, setColormap] = useState<ColormapId>("blue");
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set(["D1"]));
   const [hoveredWellIds, setHoveredWellIds] = useState<Set<string>>(() => new Set());
   const [hoveredSample, setHoveredSample] = useState<SampleResultRow | null>(null);
@@ -362,6 +364,8 @@ export default function App() {
               <PlateGrid
                 wells={dataset.wells}
                 viewMode={viewMode}
+                colormap={colormap}
+                onColormapChange={setColormap}
                 selectedIds={selectedIds}
                 hoveredWellIds={hoveredWellIds}
                 wellFlags={analysis.wellFlags}
