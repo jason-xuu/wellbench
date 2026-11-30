@@ -167,6 +167,17 @@ export default function App() {
     [commitChange, showToast],
   );
 
+  const applyWellPatches = useCallback(
+    (patches: Record<string, Partial<WellData>>, toastMsg?: string) => {
+      commitChange((prev) => ({
+        ...prev,
+        wells: prev.wells.map((w) => (patches[w.id] ? { ...w, ...patches[w.id] } : w)),
+      }));
+      if (toastMsg) showToast(toastMsg, true);
+    },
+    [commitChange, showToast],
+  );
+
   const resetExclusions = useCallback(() => {
     commitChange((prev) => ({
       ...prev,
@@ -726,6 +737,7 @@ export default function App() {
               onUpdateWells={(ids, patch) =>
                 updateWells(ids, patch, patch.excluded !== undefined ? (patch.excluded ? `Excluded ${ids.join(",")}` : `Included ${ids.join(",")}`) : `Updated ${ids.length} well(s)`)
               }
+              onApplyWellPatches={applyWellPatches}
               onResetExclusions={resetExclusions}
               excludedCount={analysis.summary.excludedWells}
             />

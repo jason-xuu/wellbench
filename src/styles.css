@@ -790,6 +790,23 @@ select:focus-visible,
   border-top: 1px dashed var(--border);
 }
 
+.dilution-box {
+  background: var(--accent-soft);
+  border: 1px solid #b5d5e9;
+  border-left: 3px solid var(--accent);
+  border-radius: 3px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dilution-preview {
+  font-size: 11px;
+  color: #004e7a;
+  word-break: break-word;
+}
+
 /* Curve & Diagnostics */
 .controls-strip {
   display: flex;
