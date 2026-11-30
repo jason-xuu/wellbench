@@ -1,20 +1,33 @@
-import { useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PlateGrid } from "./components/PlateGrid";
 import { ProModal } from "./components/ProModal";
 import { ResultsTable } from "./components/ResultsTable";
+import { ReviewQueue } from "./components/ReviewQueue";
 import { fmtNum, StandardCurveChart } from "./components/StandardCurveChart";
 import { WellInspector } from "./components/WellInspector";
+import { buildReviewQueue } from "./lib/advisor";
 import { analyzePlate } from "./lib/analysis";
 import type { ColormapId } from "./lib/colormaps";
 import {
   buildRawPlateCsv,
   buildResultsCsv,
+  buildResultsTsv,
   downloadBlob,
   downloadCurveSvg,
   downloadLabQcPdf,
 } from "./lib/exporters";
-import { parsePlateFile, sha256Hex } from "./lib/parser";
+import { parsePlateFile, parsePlateText, sha256Hex } from "./lib/parser";
 import { cloneDataset, SAMPLE_PLATES } from "./lib/samplePlates";
+import {
+  applyLayoutTemplate,
+  loadLayoutTemplate,
+  loadSavedColormap,
+  loadSavedSession,
+  saveColormap,
+  saveLayoutTemplate,
+  saveSession,
+  type SavedPlateTemplate,
+} from "./lib/storage";
 import type {
   AnalysisSettings,
   CurveModel,
@@ -25,24 +38,106 @@ import type {
   WellData,
 } from "./lib/types";
 
+const MAX_HISTORY = 30;
+
 export default function App() {
-  const [dataset, setDataset] = useState<PlateDataset>(() => cloneDataset(SAMPLE_PLATES[0]));
+  const [dataset, setDataset] = useState<PlateDataset>(
+    () => loadSavedSession() ?? cloneDataset(SAMPLE_PLATES[0]),
+  );
+  const [past, setPast] = useState<PlateDataset[]>([]);
+  const [future, setFuture] = useState<PlateDataset[]>([]);
+
   const [viewMode, setViewMode] = useState<PlateViewMode>("heatmap");
-  const [colormap, setColormap] = useState<ColormapId>("blue");
+  const [colormap, setColormap] = useState<ColormapId>(() => loadSavedColormap());
+  const [savedTemplate, setSavedTemplate] = useState<SavedPlateTemplate | null>(() => loadLayoutTemplate());
+
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set(["D1"]));
   const [hoveredWellIds, setHoveredWellIds] = useState<Set<string>>(() => new Set());
   const [hoveredSample, setHoveredSample] = useState<SampleResultRow | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [importNotice, setImportNotice] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const [toast, setToast] = useState<{ text: string; canUndo?: boolean } | null>(null);
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const [proOpen, setProOpen] = useState(false);
   const [exportingPdf, setExportingPdf] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
+  const exportMenuRef = useRef<HTMLDivElement | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const showToast = useCallback((text: string, canUndo = false) => {
+    setToast({ text, canUndo });
+    if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 4200);
+  }, []);
+
+  // Auto-persist workspace locally so refresh never wipes edits
+  useEffect(() => {
+    saveSession(dataset);
+  }, [dataset]);
+
+  useEffect(() => {
+    saveColormap(colormap);
+  }, [colormap]);
+
+  // Close Export dropdown on outside click
+  useEffect(() => {
+    const onDocClick = (e: MouseEvent) => {
+      if (exportMenuRef.current && !exportMenuRef.current.contains(e.target as Node)) {
+        setExportMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onDocClick);
+    return () => document.removeEventListener("mousedown", onDocClick);
+  }, []);
+
+  const commitChange = useCallback(
+    (updater: (prev: PlateDataset) => PlateDataset) => {
+      setDataset((prev) => {
+        const next = updater(prev);
+        setPast((p) => [...p.slice(-(MAX_HISTORY - 1)), cloneDataset(prev)]);
+        setFuture([]);
+        return next;
+      });
+    },
+    [],
+  );
+
+  const handleUndo = useCallback(() => {
+    setPast((p) => {
+      if (p.length === 0) return p;
+      const previous = p[p.length - 1];
+      setDataset((cur) => {
+        setFuture((f) => [cloneDataset(cur), ...f.slice(0, MAX_HISTORY - 1)]);
+        return previous;
+      });
+      showToast("Undid last edit");
+      return p.slice(0, -1);
+    });
+  }, [showToast]);
+
+  const handleRedo = useCallback(() => {
+    setFuture((f) => {
+      if (f.length === 0) return f;
+      const next = f[0];
+      setDataset((cur) => {
+        setPast((p) => [...p.slice(-(MAX_HISTORY - 1)), cloneDataset(cur)]);
+        return next;
+      });
+      showToast("Redid edit");
+      return f.slice(1);
+    });
+  }, [showToast]);
 
   const analysis = useMemo(
     () => analyzePlate(dataset.wells, dataset.settings),
     [dataset.wells, dataset.settings],
+  );
+
+  const reviewQueue = useMemo(
+    () => buildReviewQueue(dataset.wells, dataset.settings, analysis),
+    [dataset.wells, dataset.settings, analysis],
   );
 
   const selectedWells = useMemo(
@@ -50,35 +145,69 @@ export default function App() {
     [dataset.wells, selectedIds],
   );
 
-  const updateSettings = (patch: Partial<AnalysisSettings>) => {
-    setDataset((prev) => ({
-      ...prev,
-      settings: { ...prev.settings, ...patch },
-    }));
-  };
+  const updateSettings = useCallback(
+    (patch: Partial<AnalysisSettings>) => {
+      commitChange((prev) => ({
+        ...prev,
+        settings: { ...prev.settings, ...patch },
+      }));
+    },
+    [commitChange],
+  );
 
-  const updateWells = (ids: string[], patch: Partial<WellData>) => {
-    const idSet = new Set(ids);
-    setDataset((prev) => ({
-      ...prev,
-      wells: prev.wells.map((w) => (idSet.has(w.id) ? { ...w, ...patch } : w)),
-    }));
-  };
+  const updateWells = useCallback(
+    (ids: string[], patch: Partial<WellData>, toastMsg?: string) => {
+      const idSet = new Set(ids);
+      commitChange((prev) => ({
+        ...prev,
+        wells: prev.wells.map((w) => (idSet.has(w.id) ? { ...w, ...patch } : w)),
+      }));
+      if (toastMsg) showToast(toastMsg, true);
+    },
+    [commitChange, showToast],
+  );
 
-  const resetExclusions = () => {
-    setDataset((prev) => ({
+  const resetExclusions = useCallback(() => {
+    commitChange((prev) => ({
       ...prev,
       wells: prev.wells.map((w) => (w.excluded ? { ...w, excluded: false } : w)),
     }));
-  };
+    showToast("Restored all excluded wells", true);
+  }, [commitChange, showToast]);
 
   const handleLoadSample = (id: string) => {
     const found = SAMPLE_PLATES.find((p) => p.id === id);
     if (!found) return;
-    setDataset(cloneDataset(found));
+    commitChange(() => cloneDataset(found));
     setSelectedIds(new Set(id === "il6-elisa-4pl" ? ["D1"] : []));
     setImportNotice(null);
+    showToast(`Loaded ${found.name}`);
   };
+
+  const ingestPastedText = useCallback(
+    async (text: string) => {
+      const parsed = parsePlateText(text);
+      const buf = new TextEncoder().encode(text).buffer;
+      const hash = await sha256Hex(buf);
+      commitChange((prev) => ({
+        id: `paste-${Date.now()}`,
+        name: `Pasted Plate (${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })})`,
+        description: `${parsed.formatDetected} (${parsed.populatedCount} populated wells)`,
+        sourceLabel: "Clipboard paste (Excel / Sheets)",
+        sourceHash: hash.slice(0, 12),
+        loadedAt: new Date().toLocaleTimeString(),
+        settings: { ...prev.settings },
+        wells: parsed.wells,
+      }));
+      setSelectedIds(new Set());
+      setImportNotice({
+        kind: "ok",
+        text: `Pasted ${parsed.populatedCount} wells locally (${parsed.formatDetected}, SHA-256 ${hash.slice(0, 12)}).${parsed.warnings.length > 0 ? " " + parsed.warnings.join(" ") : ""}`,
+      });
+      showToast(`Pasted ${parsed.populatedCount} wells from clipboard`, true);
+    },
+    [commitChange, showToast],
+  );
 
   const handleFile = async (file: File) => {
     try {
@@ -86,7 +215,7 @@ export default function App() {
         parsePlateFile(file),
         file.arrayBuffer().then(sha256Hex),
       ]);
-      setDataset((prev) => ({
+      commitChange((prev) => ({
         id: `upload-${Date.now()}`,
         name: file.name.replace(/\.[^.]+$/, ""),
         description: `${parsed.formatDetected} (${parsed.populatedCount} populated wells)`,
@@ -101,6 +230,7 @@ export default function App() {
         kind: "ok",
         text: `Loaded ${file.name} locally (${parsed.formatDetected}, ${parsed.populatedCount} wells, SHA-256 ${hash.slice(0, 12)}).${parsed.warnings.length > 0 ? " " + parsed.warnings.join(" ") : ""}`,
       });
+      showToast(`Loaded ${file.name} (${parsed.populatedCount} wells)`, true);
     } catch (err) {
       setImportNotice({
         kind: "error",
@@ -108,6 +238,88 @@ export default function App() {
       });
     }
   };
+
+  const handlePasteButton = async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      if (!text.trim()) {
+        setImportNotice({ kind: "error", text: "Clipboard is empty. Copy an 8x12 block from Excel first." });
+        return;
+      }
+      await ingestPastedText(text);
+    } catch {
+      setImportNotice({
+        kind: "error",
+        text: "Browser blocked clipboard button read. Press Cmd+V (or Ctrl+V) anywhere on the page to paste directly.",
+      });
+    }
+  };
+
+  const handleCopyForExcel = useCallback(async () => {
+    const tsv = buildResultsTsv(dataset, analysis);
+    try {
+      await navigator.clipboard.writeText(tsv);
+      showToast(`Copied ${analysis.samples.length} sample rows (paste straight into Excel or Benchling)`);
+    } catch {
+      const slug = dataset.name.replace(/[^a-z0-9_-]+/gi, "_").toLowerCase();
+      downloadBlob(`${slug}_results.tsv`, tsv, "text/tab-separated-values;charset=utf-8");
+      showToast("Downloaded TSV (clipboard unavailable)");
+    }
+  }, [dataset, analysis, showToast]);
+
+  // Global keyboard shortcuts + zero-friction Excel Cmd+V paste
+  useEffect(() => {
+    const isTypingTarget = (el: EventTarget | null) => {
+      if (!(el instanceof HTMLElement)) return false;
+      const tag = el.tagName;
+      return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el.isContentEditable;
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z" && !isTypingTarget(e.target)) {
+        e.preventDefault();
+        if (e.shiftKey) handleRedo();
+        else handleUndo();
+        return;
+      }
+      if (e.key === "Escape") {
+        setExportMenuOpen(false);
+        setProOpen(false);
+        if (!isTypingTarget(e.target)) setSelectedIds(new Set());
+        return;
+      }
+      if (e.key.toLowerCase() === "e" && !e.metaKey && !e.ctrlKey && !isTypingTarget(e.target)) {
+        if (selectedWells.length > 0) {
+          const allExcl = selectedWells.every((w) => w.excluded);
+          updateWells(
+            selectedWells.map((w) => w.id),
+            { excluded: !allExcl },
+            allExcl ? `Included ${selectedWells.length} well(s)` : `Excluded ${selectedWells.length} well(s)`,
+          );
+        }
+      }
+    };
+
+    const onPaste = (e: ClipboardEvent) => {
+      if (isTypingTarget(e.target)) return;
+      const text = e.clipboardData?.getData("text/plain") ?? "";
+      if (!text.trim() || !text.includes("\n")) return;
+      e.preventDefault();
+      ingestPastedText(text).catch((err) => {
+        setImportNotice({
+          kind: "error",
+          text: err instanceof Error ? err.message : "Could not parse pasted table as a 96-well plate.",
+        });
+      });
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("paste", onPaste);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("paste", onPaste);
+    };
+  }, [handleUndo, handleRedo, ingestPastedText, selectedWells, updateWells]);
 
   const handleHoverWell = (well: WellData | null) => {
     if (!well) {
@@ -150,12 +362,16 @@ export default function App() {
             </span>
             <span>WellBench</span>
           </div>
-          <span className="privacy-pill" title="All parsing, regression, and exports execute in browser memory with zero outbound uploads">
+          <span
+            className="privacy-pill"
+            title="All parsing, regression, and exports execute in browser memory with zero outbound uploads"
+          >
             <span className="privacy-dot" />
             LOCAL-ONLY | 0 BYTES UPLOADED
           </span>
         </div>
 
+        {/* Hick-Hyman streamlined chrome: Data Source, Undo/Redo, Unified Export, Pro */}
         <div className="topbar-controls">
           <select
             aria-label="Load sample assay plate"
@@ -164,7 +380,7 @@ export default function App() {
             onChange={(e) => handleLoadSample(e.target.value)}
           >
             {!SAMPLE_PLATES.some((s) => s.id === dataset.id) && (
-              <option value="">Imported: {dataset.name}</option>
+              <option value="">Active: {dataset.name}</option>
             )}
             {SAMPLE_PLATES.map((p) => (
               <option key={p.id} value={p.id}>
@@ -184,55 +400,173 @@ export default function App() {
               e.target.value = "";
             }}
           />
+
+          <button
+            type="button"
+            className="btn btn-dark"
+            title="Paste an 8x12 block directly from Excel or Google Sheets (or press Cmd+V anywhere)"
+            onClick={() => void handlePasteButton()}
+          >
+            Paste Excel
+          </button>
+
           <button type="button" className="btn btn-dark" onClick={() => fileInputRef.current?.click()}>
-            Import CSV / XLSX
+            Import File
           </button>
 
           <button
             type="button"
             className="btn btn-dark"
-            onClick={() => {
-              const slug = dataset.name.replace(/[^a-z0-9_-]+/gi, "_").toLowerCase();
-              downloadBlob(`${slug}_results.csv`, buildResultsCsv(dataset, analysis), "text/csv;charset=utf-8");
-            }}
+            disabled={past.length === 0}
+            title="Undo (Cmd+Z)"
+            onClick={handleUndo}
           >
-            Export CSV
+            Undo
           </button>
 
           <button
             type="button"
             className="btn btn-dark"
-            onClick={() => {
-              const ok = downloadCurveSvg(svgRef.current, dataset.name);
-              if (!ok) {
-                setImportNotice({
-                  kind: "error",
-                  text: "Switch chart tab to Dose-Response Curve to export vector SVG.",
-                });
-              }
-            }}
+            disabled={future.length === 0}
+            title="Redo (Cmd+Shift+Z)"
+            onClick={handleRedo}
           >
-            Export SVG
+            Redo
           </button>
 
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={exportingPdf}
-            onClick={async () => {
-              setExportingPdf(true);
-              try {
-                await downloadLabQcPdf(dataset, analysis);
-              } finally {
-                setExportingPdf(false);
-              }
-            }}
-          >
-            {exportingPdf ? "Building PDF..." : "Export PDF Report"}
-          </button>
+          <div className="dropdown" ref={exportMenuRef}>
+            <button
+              type="button"
+              className="btn btn-primary"
+              aria-expanded={exportMenuOpen}
+              onClick={() => setExportMenuOpen((o) => !o)}
+            >
+              {exportingPdf ? "Building PDF..." : "Export / Copy ▾"}
+            </button>
+            {exportMenuOpen && (
+              <div className="dropdown-menu" role="menu">
+                <button
+                  type="button"
+                  className="dropdown-item"
+                  role="menuitem"
+                  onClick={() => {
+                    setExportMenuOpen(false);
+                    void handleCopyForExcel();
+                  }}
+                >
+                  <strong>Copy for Excel / Benchling</strong>
+                  <small>Tab-separated table straight to clipboard</small>
+                </button>
+                <button
+                  type="button"
+                  className="dropdown-item"
+                  role="menuitem"
+                  onClick={() => {
+                    setExportMenuOpen(false);
+                    const slug = dataset.name.replace(/[^a-z0-9_-]+/gi, "_").toLowerCase();
+                    downloadBlob(
+                      `${slug}_results.csv`,
+                      buildResultsCsv(dataset, analysis),
+                      "text/csv;charset=utf-8",
+                    );
+                    showToast("Downloaded full QC results CSV");
+                  }}
+                >
+                  <strong>Download Results CSV</strong>
+                  <small>Unknowns, QC controls, standards &amp; fit params</small>
+                </button>
+                <button
+                  type="button"
+                  className="dropdown-item"
+                  role="menuitem"
+                  onClick={() => {
+                    setExportMenuOpen(false);
+                    const ok = downloadCurveSvg(svgRef.current, dataset.name);
+                    if (ok) {
+                      showToast("Downloaded vector SVG curve");
+                    } else {
+                      setImportNotice({
+                        kind: "error",
+                        text: "Switch chart tab to Dose-Response Curve to export vector SVG.",
+                      });
+                    }
+                  }}
+                >
+                  <strong>Download Publication SVG</strong>
+                  <small>Editable vector figure for Illustrator / Prism</small>
+                </button>
+                <button
+                  type="button"
+                  className="dropdown-item"
+                  role="menuitem"
+                  disabled={exportingPdf}
+                  onClick={async () => {
+                    setExportMenuOpen(false);
+                    setExportingPdf(true);
+                    try {
+                      await downloadLabQcPdf(dataset, analysis);
+                      showToast("Downloaded vector PDF Lab QC Report");
+                    } finally {
+                      setExportingPdf(false);
+                    }
+                  }}
+                >
+                  <strong>Download Lab QC PDF Report</strong>
+                  <small>Heatmap, curve, recovery table, SHA-256 hash</small>
+                </button>
+                <div className="dropdown-divider" />
+                <button
+                  type="button"
+                  className="dropdown-item"
+                  role="menuitem"
+                  onClick={() => {
+                    setExportMenuOpen(false);
+                    const tpl = saveLayoutTemplate(dataset);
+                    setSavedTemplate(tpl);
+                    showToast("Saved 96-well layout template locally");
+                  }}
+                >
+                  <strong>Save Plate Layout as Template</strong>
+                  <small>Reuse roles, standards &amp; dilutions on future runs</small>
+                </button>
+                {savedTemplate && (
+                  <button
+                    type="button"
+                    className="dropdown-item"
+                    role="menuitem"
+                    onClick={() => {
+                      setExportMenuOpen(false);
+                      commitChange((prev) => ({
+                        ...prev,
+                        wells: applyLayoutTemplate(prev.wells, savedTemplate),
+                      }));
+                      showToast(`Applied saved layout from ${savedTemplate.name}`, true);
+                    }}
+                  >
+                    <strong>Apply Saved Layout ({savedTemplate.name.slice(0, 18)})</strong>
+                    <small>Saved locally at {savedTemplate.savedAt}</small>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="dropdown-item"
+                  role="menuitem"
+                  onClick={() => {
+                    setExportMenuOpen(false);
+                    const slug = dataset.name.replace(/[^a-z0-9_-]+/gi, "_").toLowerCase();
+                    downloadBlob(`${slug}_raw_reader.csv`, buildRawPlateCsv(dataset), "text/csv;charset=utf-8");
+                    showToast("Downloaded raw reader CSV sample");
+                  }}
+                >
+                  <strong>Download Sample Reader CSV</strong>
+                  <small>Test drag-and-drop import with this plate</small>
+                </button>
+              </div>
+            )}
+          </div>
 
           <button type="button" className="btn btn-pro" onClick={() => setProOpen(true)}>
-            Pro Batch Mode
+            Pro Batch
           </button>
         </div>
       </header>
@@ -257,16 +591,9 @@ export default function App() {
             <div className="assay-meta-sub">
               <span>{dataset.sourceLabel}</span>
               <span className="mono">SHA-256: {dataset.sourceHash}</span>
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => {
-                  const slug = dataset.name.replace(/[^a-z0-9_-]+/gi, "_").toLowerCase();
-                  downloadBlob(`${slug}_raw_reader.csv`, buildRawPlateCsv(dataset), "text/csv;charset=utf-8");
-                }}
-              >
-                Sample Reader CSV
-              </button>
+              <span style={{ color: "var(--ink-subtle)" }}>
+                Tip: press Cmd+V to paste directly from Excel, E to exclude selected well
+              </span>
             </div>
           </div>
 
@@ -297,7 +624,11 @@ export default function App() {
             </div>
             <div className="kpi-cell">
               <div className="kpi-label">Flagged</div>
-              <div className={`kpi-val ${flaggedTotal === 0 ? "pass" : analysis.summary.samplesFail > 0 ? "fail" : "warn"}`}>
+              <div
+                className={`kpi-val ${
+                  flaggedTotal === 0 ? "pass" : analysis.summary.samplesFail > 0 ? "fail" : "warn"
+                }`}
+              >
                 {flaggedTotal} / {analysis.samples.length}
               </div>
             </div>
@@ -317,6 +648,21 @@ export default function App() {
             </div>
           </div>
         </section>
+
+        <ReviewQueue
+          queue={reviewQueue}
+          onExcludeWell={(wellId) => {
+            updateWells([wellId], { excluded: true }, `Excluded outlier well ${wellId} from curve fit`);
+            setSelectedIds(new Set([wellId]));
+          }}
+          onSwitchModel={(model) => {
+            updateSettings({ model });
+            showToast(`Switched curve model to ${model.toUpperCase()}`, true);
+          }}
+          onHoverWells={(ids) => setHoveredWellIds(new Set(ids))}
+          onSelectWells={(ids) => setSelectedIds(new Set(ids))}
+          onQuickCopyExcel={() => void handleCopyForExcel()}
+        />
 
         {importNotice && (
           <div className={`notice-bar ${importNotice.kind === "error" ? "error" : "ok"}`}>
@@ -377,7 +723,9 @@ export default function App() {
             <WellInspector
               selectedWells={selectedWells}
               concUnit={dataset.settings.concUnit}
-              onUpdateWells={updateWells}
+              onUpdateWells={(ids, patch) =>
+                updateWells(ids, patch, patch.excluded !== undefined ? (patch.excluded ? `Excluded ${ids.join(",")}` : `Included ${ids.join(",")}`) : `Updated ${ids.length} well(s)`)
+              }
               onResetExclusions={resetExclusions}
               excludedCount={analysis.summary.excludedWells}
             />
@@ -467,10 +815,24 @@ export default function App() {
         />
 
         <footer className="footer-bar">
-          <span>WellBench runs 100% in browser memory. Works offline with zero server storage of assay files.</span>
+          <span>
+            WellBench executes 100% locally in browser memory. Okabe-Ito CVD-safe semantics + Cividis/Batlow
+            perceptual scales.
+          </span>
           <span className="mono">4PL/5PL Levenberg-Marquardt | ICH Q2(R1) LOB/LOD/LOQ | MIT</span>
         </footer>
       </main>
+
+      {toast && (
+        <div className="toast" role="status" aria-live="polite">
+          <span>{toast.text}</span>
+          {toast.canUndo && past.length > 0 && (
+            <button type="button" className="btn btn-dark btn-sm" onClick={handleUndo}>
+              Undo
+            </button>
+          )}
+        </div>
+      )}
 
       <ProModal open={proOpen} onClose={() => setProOpen(false)} />
     </div>

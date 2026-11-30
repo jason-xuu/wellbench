@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { analyzePlate } from "./analysis";
-import { buildRawPlateCsv, buildResultsCsv } from "./exporters";
+import { buildRawPlateCsv, buildResultsCsv, buildResultsTsv } from "./exporters";
 import { parsePlateText } from "./parser";
 import { cloneDataset, SAMPLE_PLATES } from "./samplePlates";
 
@@ -29,5 +29,14 @@ describe("local assay exporters", () => {
       ds.wells.find((w) => w.id === "A1")!.signal!,
       4,
     );
+  });
+
+  it("exports clean tab-separated table for direct Excel and Benchling paste", () => {
+    const ds = cloneDataset(SAMPLE_PLATES[0]);
+    const analysis = analyzePlate(ds.wells, ds.settings);
+    const tsv = buildResultsTsv(ds, analysis);
+    const lines = tsv.split("\n");
+    expect(lines[0]).toContain("SampleID\tRole\tWells");
+    expect(lines.length).toBe(analysis.samples.length + 1);
   });
 });
