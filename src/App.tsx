@@ -1,9 +1,17 @@
 import { useMemo, useRef, useState } from "react";
 import { PlateGrid } from "./components/PlateGrid";
+import { ProModal } from "./components/ProModal";
 import { ResultsTable } from "./components/ResultsTable";
 import { fmtNum, StandardCurveChart } from "./components/StandardCurveChart";
 import { WellInspector } from "./components/WellInspector";
 import { analyzePlate } from "./lib/analysis";
+import {
+  buildRawPlateCsv,
+  buildResultsCsv,
+  downloadBlob,
+  downloadCurveSvg,
+  downloadLabQcPdf,
+} from "./lib/exporters";
 import { parsePlateFile, sha256Hex } from "./lib/parser";
 import { cloneDataset, SAMPLE_PLATES } from "./lib/samplePlates";
 import type {
@@ -24,6 +32,8 @@ export default function App() {
   const [hoveredSample, setHoveredSample] = useState<SampleResultRow | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [importNotice, setImportNotice] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const [proOpen, setProOpen] = useState(false);
+  const [exportingPdf, setExportingPdf] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
@@ -175,6 +185,53 @@ export default function App() {
           <button type="button" className="btn btn-dark" onClick={() => fileInputRef.current?.click()}>
             Import CSV / XLSX
           </button>
+
+          <button
+            type="button"
+            className="btn btn-dark"
+            onClick={() => {
+              const slug = dataset.name.replace(/[^a-z0-9_-]+/gi, "_").toLowerCase();
+              downloadBlob(`${slug}_results.csv`, buildResultsCsv(dataset, analysis), "text/csv;charset=utf-8");
+            }}
+          >
+            Export CSV
+          </button>
+
+          <button
+            type="button"
+            className="btn btn-dark"
+            onClick={() => {
+              const ok = downloadCurveSvg(svgRef.current, dataset.name);
+              if (!ok) {
+                setImportNotice({
+                  kind: "error",
+                  text: "Switch chart tab to Dose-Response Curve to export vector SVG.",
+                });
+              }
+            }}
+          >
+            Export SVG
+          </button>
+
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={exportingPdf}
+            onClick={async () => {
+              setExportingPdf(true);
+              try {
+                await downloadLabQcPdf(dataset, analysis);
+              } finally {
+                setExportingPdf(false);
+              }
+            }}
+          >
+            {exportingPdf ? "Building PDF..." : "Export PDF Report"}
+          </button>
+
+          <button type="button" className="btn btn-pro" onClick={() => setProOpen(true)}>
+            Pro Batch Mode
+          </button>
         </div>
       </header>
 
@@ -199,6 +256,16 @@ export default function App() {
               <span>{dataset.sourceLabel}</span>
               <span className="mono">SHA-256: {dataset.sourceHash}</span>
               <span>Drop BioTek, Tecan, SoftMax, tidy CSV, or XLSX anywhere</span>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => {
+                  const slug = dataset.name.replace(/[^a-z0-9_-]+/gi, "_").toLowerCase();
+                  downloadBlob(`${slug}_raw_reader.csv`, buildRawPlateCsv(dataset), "text/csv;charset=utf-8");
+                }}
+              >
+                Download Sample Reader CSV
+              </button>
             </div>
           </div>
 
@@ -401,6 +468,8 @@ export default function App() {
           <span className="mono">4PL/5PL Levenberg-Marquardt | ICH Q2(R1) LOB/LOD/LOQ | MIT</span>
         </footer>
       </main>
+
+      <ProModal open={proOpen} onClose={() => setProOpen(false)} />
     </div>
   );
 }
