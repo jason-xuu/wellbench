@@ -285,11 +285,19 @@ export async function parsePlateFile(file: File): Promise<ParsedPlateImport> {
   const lower = file.name.toLowerCase();
   if (lower.endsWith(".xlsx")) {
     const { default: readXlsxFile } = await import("read-excel-file/browser");
-    const rawRows = await readXlsxFile(file);
-    const grid = rawRows.map((row) =>
-      row.map((cell) => (cell === null || cell === undefined ? "" : String(cell))),
-    );
-    return parsePlateRows(grid);
+    const sheets = await readXlsxFile(file);
+    let lastError: Error | null = null;
+    for (const sheet of sheets) {
+      const grid = sheet.data.map((row) =>
+        row.map((cell) => (cell === null || cell === undefined ? "" : String(cell))),
+      );
+      try {
+        return parsePlateRows(grid);
+      } catch (err) {
+        lastError = err instanceof Error ? err : new Error(String(err));
+      }
+    }
+    throw lastError ?? new Error("No valid 96-well plate sheet found in workbook.");
   }
   const text = await file.text();
   return parsePlateText(text);
