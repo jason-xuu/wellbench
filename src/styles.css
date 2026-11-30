@@ -828,7 +828,8 @@ select:focus-visible,
 }
 
 .controls-strip select,
-.controls-strip input[type="number"] {
+.controls-strip input[type="number"],
+.controls-strip input[type="text"] {
   background: var(--panel);
   border: 1px solid var(--border-strong);
   border-radius: 3px;

@@ -246,27 +246,49 @@ export function parsePlateRows(grid: string[][]): ParsedPlateImport {
     }
   }
 
-  // Strategy 3: Plain headerless 8x12 numeric grid
-  const numericRows = grid.filter((row) => row.filter((cell) => parseNum(cell) !== null).length >= 12);
-  if (numericRows.length >= 8) {
+  // Strategy 3: Plain headerless full or partial plate numeric grid (e.g. 8x12 or 8x6 copied from Excel)
+  let candidateRows = grid.filter((row) => {
+    const nums = row.slice(0, 12).filter((cell) => parseNum(cell) !== null).length;
+    return nums >= 2;
+  });
+
+  // Drop leading 1..N column-index header row if user copied column headers from Excel
+  if (candidateRows.length >= 5) {
+    const firstNums = candidateRows[0].slice(0, 12).map(parseNum).filter((n): n is number => n !== null);
+    const isColHeader =
+      firstNums.length >= 2 && firstNums.every((n, i) => n === i + 1);
+    if (isColHeader) {
+      candidateRows = candidateRows.slice(1);
+    }
+  }
+
+  if (candidateRows.length >= 4) {
+    const rowSlice = candidateRows.slice(0, 8);
     let populated = 0;
-    for (let r = 0; r < 8; r++) {
-      const nums = numericRows[r].map(parseNum).filter((n): n is number => n !== null);
-      for (let c = 0; c < 12; c++) {
-        if (nums[c] !== undefined) {
-          wells[r * 12 + c].signal = nums[c];
+    let maxCols = 0;
+    for (let r = 0; r < rowSlice.length; r++) {
+      const row = rowSlice[r];
+      // Preserve column positions when individual wells are blank
+      for (let c = 0; c < Math.min(row.length, 12); c++) {
+        const val = parseNum(row[c]);
+        if (val !== null) {
+          wells[r * 12 + c].signal = val;
           populated++;
+          if (c + 1 > maxCols) maxCols = c + 1;
         }
       }
     }
-    applyDefaultLayout(wells);
-    warnings.push("Parsed raw 8x12 numeric grid; check standard concentrations in cols 1-2.");
-    return {
-      formatDetected: "Raw 8x12 numeric grid",
-      wells,
-      populatedCount: populated,
-      warnings,
-    };
+    if (populated >= 8) {
+      applyDefaultLayout(wells);
+      const shape = `${rowSlice.length}x${maxCols}`;
+      warnings.push(`Parsed raw ${shape} numeric grid; verify standard layout in cols 1-2 or use Serial Dilution.`);
+      return {
+        formatDetected: maxCols === 12 && rowSlice.length === 8 ? "Raw 8x12 numeric grid" : `Partial ${shape} numeric grid`,
+        wells,
+        populatedCount: populated,
+        warnings,
+      };
+    }
   }
 
   throw new Error(

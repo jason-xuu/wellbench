@@ -59,6 +59,28 @@ describe("multi-format plate reader parser", () => {
     expect(parsed.wells.find((w) => w.id === "B3")?.signal).toBeCloseTo(0.32, 3);
   });
 
+  it("parses partial 8x6 Excel paste with optional 1..6 header and preserves blank well positions", () => {
+    const partial = [
+      "1\t2\t3\t4\t5\t6",
+      "2.50\t2.48\t1.10\t\t0.82\t0.80",
+      "1.95\t1.92\t0.75\t0.74\t0.61\t0.62",
+      "1.30\t1.32\t0.51\t0.52\t0.44\t0.45",
+      "0.78\t0.76\t0.33\t0.34\t0.29\t0.28",
+      "0.42\t0.41\t0.21\t0.22\t0.19\t0.20",
+      "0.22\t0.23\t0.15\t0.14\t0.12\t0.13",
+      "0.12\t0.11\t0.09\t0.10\t0.08\t0.09",
+      "0.05\t0.06\t0.06\t0.05\t0.07\t0.06",
+    ].join("\n");
+
+    const parsed = parsePlateText(partial);
+    expect(parsed.populatedCount).toBe(47);
+    expect(parsed.formatDetected).toContain("8x6");
+    expect(parsed.wells.find((w) => w.id === "A1")?.signal).toBeCloseTo(2.5, 3);
+    expect(parsed.wells.find((w) => w.id === "A4")?.signal).toBeNull();
+    expect(parsed.wells.find((w) => w.id === "A5")?.signal).toBeCloseTo(0.82, 3);
+    expect(parsed.wells.find((w) => w.id === "A7")?.signal).toBeNull();
+  });
+
   it("throws clear error on non-plate garbage input", () => {
     expect(() => parsePlateText("hello,world\nfoo,bar")).toThrow(/Could not locate/);
   });

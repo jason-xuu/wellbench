@@ -783,7 +783,7 @@ export default function App() {
                   type="number"
                   min={1}
                   max={50}
-                  style={{ width: 54 }}
+                  style={{ width: 50 }}
                   value={dataset.settings.cvThresholdPct}
                   onChange={(e) => {
                     const v = Number(e.target.value);
@@ -792,13 +792,54 @@ export default function App() {
                 />
               </label>
 
+              <label>
+                Conc
+                <input
+                  type="text"
+                  list="conc-unit-presets"
+                  aria-label="Concentration unit"
+                  style={{ width: 66 }}
+                  value={dataset.settings.concUnit}
+                  onChange={(e) => updateSettings({ concUnit: e.target.value || "conc" })}
+                />
+                <datalist id="conc-unit-presets">
+                  <option value="pg/mL" />
+                  <option value="ng/mL" />
+                  <option value="ug/mL" />
+                  <option value="ng/L" />
+                  <option value="nM" />
+                  <option value="uM" />
+                  <option value="IU/mL" />
+                </datalist>
+              </label>
+
+              <label>
+                Signal
+                <input
+                  type="text"
+                  list="signal-unit-presets"
+                  aria-label="Signal unit"
+                  style={{ width: 64 }}
+                  value={dataset.settings.signalUnit}
+                  onChange={(e) => updateSettings({ signalUnit: e.target.value || "Signal" })}
+                />
+                <datalist id="signal-unit-presets">
+                  <option value="OD450" />
+                  <option value="OD405" />
+                  <option value="RFU" />
+                  <option value="RLU" />
+                  <option value="MFI" />
+                  <option value="Abs" />
+                </datalist>
+              </label>
+
               <label style={{ cursor: "pointer" }}>
                 <input
                   type="checkbox"
                   checked={dataset.settings.subtractBlank}
                   onChange={(e) => updateSettings({ subtractBlank: e.target.checked })}
                 />
-                Blank-subtract
+                Blank-sub
               </label>
             </div>
 
