@@ -56,7 +56,7 @@ export const StandardCurveChart: React.FC<StandardCurveChartProps> = ({
 
   const W = 620;
   const H = 310;
-  const pad = { top: 20, right: 24, bottom: 44, left: 60 };
+  const pad = { top: 20, right: 24, bottom: 44, left: 72 };
   const plotW = W - pad.left - pad.right;
   const plotH = H - pad.top - pad.bottom;
 
@@ -412,14 +412,14 @@ export const StandardCurveChart: React.FC<StandardCurveChartProps> = ({
               Concentration ({settings.concUnit}, log10 scale)
             </text>
             <text
-              x={16}
+              x={14}
               y={pad.top + plotH / 2}
               textAnchor="middle"
               fontSize={11}
               fontWeight={600}
               fontFamily="IBM Plex Sans, sans-serif"
               fill="#313f3a"
-              transform={`rotate(-90 16 ${pad.top + plotH / 2})`}
+              transform={`rotate(-90 14 ${pad.top + plotH / 2})`}
             >
               Signal ({settings.signalUnit}{settings.subtractBlank ? ", blank-sub" : ""})
             </text>
@@ -487,7 +487,7 @@ export const StandardCurveChart: React.FC<StandardCurveChartProps> = ({
                   <circle cx={cx} cy={cy} r={5} fill={color} stroke="#ffffff" strokeWidth={1.3} />
                   <text
                     x={cx}
-                    y={cy - 8}
+                    y={s.recoveryPct < 100 ? cy + 15 : cy - 8}
                     textAnchor="middle"
                     fontSize={9.5}
                     fontFamily="IBM Plex Mono, monospace"

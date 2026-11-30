@@ -255,7 +255,6 @@ export default function App() {
             <div className="assay-meta-sub">
               <span>{dataset.sourceLabel}</span>
               <span className="mono">SHA-256: {dataset.sourceHash}</span>
-              <span>Drop BioTek, Tecan, SoftMax, tidy CSV, or XLSX anywhere</span>
               <button
                 type="button"
                 className="btn btn-sm"
@@ -264,7 +263,7 @@ export default function App() {
                   downloadBlob(`${slug}_raw_reader.csv`, buildRawPlateCsv(dataset), "text/csv;charset=utf-8");
                 }}
               >
-                Download Sample Reader CSV
+                Sample Reader CSV
               </button>
             </div>
           </div>
